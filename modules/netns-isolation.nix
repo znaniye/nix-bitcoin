@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+args@{ config, lib, pkgs, ... }:
 
 with lib;
 let
@@ -56,6 +56,10 @@ let
 
   cfg = config.nix-bitcoin.netns-isolation;
 
+  # nixpkgs replaced `services.i2pd.proto` with the freeform `settings`
+  i2pdHasSettings = args.options.services.i2pd ? settings;
+  i2pdSAM = with config.services.i2pd; if i2pdHasSettings then settings.sam else proto.sam;
+
   netns = builtins.mapAttrs (n: v: {
     inherit (v) id;
     address = "169.254.${toString cfg.addressblock}.${toString v.id}";
@@ -110,10 +114,17 @@ in {
       port = 9050;
       IsolateDestAddr = true;
     };
-    services.i2pd.proto.sam.address = bridgeIp;
+    services.i2pd = if i2pdHasSettings then {
+      settings.sam = {
+        address = bridgeIp;
+        port = 7656;
+      };
+    } else {
+      proto.sam.address = bridgeIp;
+    };
     networking.firewall.interfaces.nb-br.allowedTCPPorts = [
       config.services.tor.client.socksListenAddress.port
-      config.services.i2pd.proto.sam.port
+      i2pdSAM.port
     ];
     boot.kernel.sysctl."net.ipv4.ip_forward" = true;
 

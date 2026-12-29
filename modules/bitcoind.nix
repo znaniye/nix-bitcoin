@@ -1,4 +1,4 @@
-{ config, pkgs, lib, ... }:
+args@{ config, pkgs, lib, ... }:
 
 with lib;
 let
@@ -289,7 +289,14 @@ let
   nbLib = config.nix-bitcoin.lib;
   secretsDir = config.nix-bitcoin.secretsDir;
 
-  i2pSAM = config.services.i2pd.proto.sam;
+  # nixpkgs replaced `services.i2pd.proto` with the freeform `settings`
+  i2pdHasSettings = args.options.services.i2pd ? settings;
+  i2pSAM =
+    if i2pdHasSettings then
+      # Upstream i2pd defaults, for when `settings` leaves them unset
+      { address = "127.0.0.1"; port = 7656; } // config.services.i2pd.settings.sam
+    else
+      config.services.i2pd.proto.sam;
 
   configFile = builtins.toFile "bitcoin.conf" ''
     # We're already logging via journald
@@ -377,10 +384,13 @@ in {
       }
     ];
 
-    services.i2pd = mkIf (cfg.i2p != false) {
+    services.i2pd = mkIf (cfg.i2p != false) ({
       enable = true;
+    } // (if i2pdHasSettings then {
+      settings.sam.enabled = true;
+    } else {
       proto.sam.enable = true;
-    };
+    }));
 
     systemd.tmpfiles.rules = [
       "d '${cfg.dataDir}' 0770 ${cfg.user} ${cfg.group} - -"
